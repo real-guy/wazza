@@ -6,7 +6,7 @@
   <title>IP Logger</title>
   <style>
     body { font-family: system-ui, sans-serif; background: #111; color: #eee;
-           display: flex; justify-content: center; min-height: 100vh; margin: 0; padding: 2rem 1rem; box-sizing: border-box; }
+           display: flex; justify-content: center; min-height: 100vh; margin: 0; padding: 2rem 1rem 5rem; box-sizing: border-box; }
     .card { background: #1b1b1b; padding: 2rem; border-radius: 12px; text-align: center; width: 100%; max-width: 700px; }
     .fact { color: #9aa; }
     #ip { line-height: 1.6; }
@@ -16,6 +16,28 @@
     td { color: #eee; }
     #status { margin-top: 1rem; color: #9aa; }
     #error { margin-top: .5rem; color: #f99; font-size: .85rem; }
+
+    /* Under 13 corner link + centered popup */
+    #u13-open { position: fixed; left: 1rem; bottom: calc(1rem + env(safe-area-inset-bottom, 0px));
+                background: none; border: 0; padding: 0; font: inherit; font-size: .85rem; color: #9aa;
+                cursor: pointer; text-decoration: underline; text-underline-offset: 3px; }
+    #u13-open:hover { color: #eee; }
+    #u13-overlay { position: fixed; inset: 0; background: rgba(0,0,0,.65); display: flex;
+                   align-items: center; justify-content: center; padding: 1rem; z-index: 10; }
+    #u13-overlay[hidden] { display: none; }
+    #u13-modal { background: #1b1b1b; border: 1px solid #2a2a2a; border-radius: 12px; padding: 1.5rem;
+                 width: 100%; max-width: 380px; text-align: center; }
+    #u13-modal h3 { margin: 0 0 .5rem; }
+    #u13-modal p { margin: 0 0 1.25rem; color: #9aa; font-size: .9rem; line-height: 1.5; }
+    #u13-actions { display: flex; gap: .5rem; justify-content: center; flex-wrap: wrap; }
+    #u13-modal button.btn { font: inherit; font-size: .9rem; padding: .55rem 1rem; border-radius: 8px; cursor: pointer; }
+    #u13-cancel { background: transparent; color: #cfd6d6; border: 1px solid #3a3a3a; }
+    #u13-cancel:hover { border-color: #666; color: #fff; }
+    #u13-clear { background: #8fae5a; color: #18200d; border: 1px solid #8fae5a; font-weight: 600; }
+    #u13-clear:hover { background: #a2c06b; border-color: #a2c06b; }
+    #u13-clear:disabled { opacity: .6; cursor: default; }
+    #u13-open:focus-visible, #u13-modal button:focus-visible { outline: 2px solid #c5dd96; outline-offset: 2px; }
+    #u13-msg { margin-top: 1rem; font-size: .85rem; color: #9aa; min-height: 1em; }
   </style>
 </head>
 <body>
@@ -29,12 +51,48 @@
     <div id="status"></div>
   </div>
 
+  <button id="u13-open" type="button">Under 13?</button>
+
+  <div id="u13-overlay" hidden>
+    <div id="u13-modal" role="dialog" aria-modal="true" aria-labelledby="u13-title">
+      <h3 id="u13-title">Under 13?</h3>
+      <p id="u13-text">You can delete the IP data this site logged from this browser. It also won't log you again here.</p>
+      <div id="u13-actions">
+        <button id="u13-cancel" class="btn" type="button">Cancel</button>
+        <button id="u13-clear" class="btn" type="button">Clear my IP data</button>
+      </div>
+      <div id="u13-msg" role="status" aria-live="polite"></div>
+    </div>
+  </div>
+
   <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.45.4/dist/umd/supabase.js"></script>
   <script>
     const SUPABASE_URL = "https://mozlgmtnlrxhfiyzdwmu.supabase.co";
     const SUPABASE_ANON_KEY = "sb_publishable_LCJN6_YWS2OBGwHmnVL-lQ_zt0FVBUq";
 
     const db = supabase.createClient(SUPABASE_URL, SUPABASE_ANON_KEY);
+
+    /* ---- per-browser id + opt-out flag (storage can fail, so everything is guarded) ---- */
+    const ID_KEY = "ipl_client_id";
+    const OPTOUT_KEY = "ipl_opt_out";
+    let memoryId = null;
+
+    function getClientId() {
+      try {
+        let id = localStorage.getItem(ID_KEY);
+        if (!id) { id = crypto.randomUUID(); localStorage.setItem(ID_KEY, id); }
+        return id;
+      } catch (_) {
+        if (!memoryId) memoryId = crypto.randomUUID();
+        return memoryId;
+      }
+    }
+    function isOptedOut() {
+      try { return localStorage.getItem(OPTOUT_KEY) === "1"; } catch (_) { return false; }
+    }
+    function setOptedOut() {
+      try { localStorage.setItem(OPTOUT_KEY, "1"); } catch (_) {}
+    }
 
     const LABELS = {
       ip: "IP address", ipv4: "IPv4 address", ipv6: "IPv6 address",
@@ -147,7 +205,13 @@
 
         renderInfo({ ...data, ipv4: versions.ipv4, ipv6: versions.ipv6 });
 
+        if (isOptedOut()) {
+          statusEl.textContent = "Not logged (you cleared your data on this browser)";
+          return;
+        }
+
         const { error } = await db.from("ip_logs").insert({
+          client_id: getClientId(),
           ip_address: data.ip,
           user_agent: navigator.userAgent,
           source: source,
@@ -167,6 +231,46 @@
         errEl.textContent = String(err.message || err);
       }
     }
+
+    /* ---- "Under 13?" popup ---- */
+    const openBtn = document.getElementById("u13-open");
+    const overlay = document.getElementById("u13-overlay");
+    const cancelBtn = document.getElementById("u13-cancel");
+    const clearBtn = document.getElementById("u13-clear");
+    const msgEl = document.getElementById("u13-msg");
+
+    function openModal() {
+      msgEl.textContent = "";
+      overlay.hidden = false;
+      cancelBtn.focus();
+    }
+    function closeModal() {
+      overlay.hidden = true;
+      openBtn.focus();
+    }
+
+    openBtn.addEventListener("click", openModal);
+    cancelBtn.addEventListener("click", closeModal);
+    overlay.addEventListener("click", (e) => { if (e.target === overlay) closeModal(); });
+    document.addEventListener("keydown", (e) => { if (e.key === "Escape" && !overlay.hidden) closeModal(); });
+
+    clearBtn.addEventListener("click", async () => {
+      clearBtn.disabled = true;
+      msgEl.textContent = "Clearing…";
+      try {
+        const { error } = await db.rpc("delete_my_ip_logs", { p_client_id: getClientId() });
+        if (error) throw error;
+        setOptedOut();
+        document.getElementById("status").textContent = "Your logged data was cleared";
+        msgEl.textContent = "Done. Your logged IP data was deleted.";
+        clearBtn.hidden = true;
+        cancelBtn.textContent = "Close";
+        cancelBtn.focus();
+      } catch (err) {
+        clearBtn.disabled = false;
+        msgEl.textContent = "Couldn't clear it: " + String(err.message || err);
+      }
+    });
 
     logIp();
   </script>
