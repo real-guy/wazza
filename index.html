@@ -38,6 +38,49 @@
     #u13-clear:disabled { opacity: .6; cursor: default; }
     #u13-open:focus-visible, #u13-modal button:focus-visible { outline: 2px solid #c5dd96; outline-offset: 2px; }
     #u13-msg { margin-top: 1rem; font-size: .85rem; color: #9aa; min-height: 1em; }
+
+    /* 13+ notice + privacy policy */
+    .notice { margin-top: 1.25rem; font-size: .85rem; color: #9aa; line-height: 1.5; }
+    .linkbtn { background: none; border: 0; padding: 0; font: inherit; color: #9aa; cursor: pointer;
+               text-decoration: underline; text-underline-offset: 3px; }
+    .linkbtn:hover { color: #eee; }
+
+    /* Read-first gate */
+    #gate { position: fixed; inset: 0; z-index: 30; background: rgba(17,17,17,.97);
+            display: flex; align-items: center; justify-content: center; padding: 1rem; }
+    #gate[hidden] { display: none; }
+    #gate-card { background: #1b1b1b; border: 1px solid #2a2a2a; border-radius: 12px; padding: 1.75rem;
+                 width: 100%; max-width: 420px; }
+    #gate-card h2 { margin: 0 0 1rem; }
+    #gate-policy { background: none; border: 0; padding: 0; font: inherit; font-weight: inherit; color: inherit;
+                   cursor: pointer; text-decoration: underline; text-underline-offset: 4px; }
+    #gate-policy:hover { color: #a2c06b; }
+    #gate-card ul { margin: 0 0 1rem; padding-left: 1.2rem; color: #cfd6d6; line-height: 1.7; }
+    #gate-note { margin: 0 0 1.25rem; font-size: .85rem; color: #9aa; }
+    #gate-actions { display: flex; gap: .5rem; }
+    #gate-actions button { flex: 1; font: inherit; font-size: .95rem; padding: .65rem 1rem; border-radius: 8px; cursor: pointer; }
+    #gate-accept { background: #8fae5a; color: #18200d; border: 1px solid #8fae5a; font-weight: 600; }
+    #gate-accept:hover { background: #a2c06b; border-color: #a2c06b; }
+    #gate-decline { background: transparent; color: #cfd6d6; border: 1px solid #3a3a3a; }
+    #gate-decline:hover { border-color: #666; color: #fff; }
+    #gate button:focus-visible, #policy-modal button:focus-visible, .linkbtn:focus-visible { outline: 2px solid #c5dd96; outline-offset: 2px; }
+
+    /* Privacy policy popup */
+    #policy-overlay { position: fixed; inset: 0; z-index: 40; background: rgba(0,0,0,.7);
+                      display: flex; align-items: center; justify-content: center; padding: 1rem; }
+    #policy-overlay[hidden] { display: none; }
+    #policy-modal { background: #1b1b1b; border: 1px solid #2a2a2a; border-radius: 12px; width: 100%; max-width: 560px;
+                    max-height: 85vh; display: flex; flex-direction: column; }
+    #policy-modal header { padding: 1.1rem 1.5rem .5rem; }
+    #policy-modal header h3 { margin: 0; }
+    .policy-body { padding: 0 1.5rem; overflow-y: auto; font-size: .88rem; color: #b5bdbd; text-align: left; }
+    .policy-body h4 { margin: 1rem 0 .25rem; color: #eee; font-size: .92rem; }
+    .policy-body p, .policy-body li { line-height: 1.55; margin: .25rem 0; }
+    .policy-body ul { padding-left: 1.2rem; margin: .25rem 0; }
+    #policy-modal footer { padding: 1rem 1.5rem; text-align: right; }
+    #policy-close { font: inherit; font-size: .9rem; padding: .5rem 1rem; border-radius: 8px; cursor: pointer;
+                    background: transparent; color: #cfd6d6; border: 1px solid #3a3a3a; }
+    #policy-close:hover { border-color: #666; color: #fff; }
   </style>
 </head>
 <body>
@@ -49,6 +92,8 @@
     <div id="error"></div>
     <table id="info"></table>
     <div id="status"></div>
+    <p class="notice">This page shows your IP address and approximate location, and logs them. 13+ only.</p>
+    <p class="notice"><button id="policy-link" class="linkbtn" type="button">Privacy policy</button></p>
   </div>
 
   <button id="u13-open" type="button">Under 13?</button>
@@ -62,6 +107,60 @@
         <button id="u13-clear" class="btn" type="button">Clear my IP data</button>
       </div>
       <div id="u13-msg" role="status" aria-live="polite"></div>
+    </div>
+  </div>
+
+  <div id="gate" role="dialog" aria-modal="true" aria-labelledby="gate-title">
+    <div id="gate-card">
+      <h2 id="gate-title">Read First <button id="gate-policy" type="button">Privacy Policy</button></h2>
+      <ul>
+        <li>Read the privacy policy before continuing</li>
+        <li>Must accept</li>
+      </ul>
+      <p id="gate-note">By accepting, you confirm you're 13 or older.</p>
+      <div id="gate-actions">
+        <button id="gate-accept" type="button">Accept</button>
+        <button id="gate-decline" type="button">Decline</button>
+      </div>
+    </div>
+  </div>
+
+  <div id="policy-overlay" hidden>
+    <div id="policy-modal" role="dialog" aria-modal="true" aria-labelledby="policy-title">
+      <header><h3 id="policy-title">Privacy Policy</h3></header>
+      <div class="policy-body">
+      <p><em>Last updated: December 12, 2026</em></p>
+
+      <h4>Who this is for</h4>
+      <p>This site is for people 13 and older. If you are under 13, please don't use it. If you already visited, use the "Under 13?" link in the bottom-left corner to delete your logged data. We do not knowingly keep data from children under 13, and if we learn we have, we delete it.</p>
+      <p>By clicking Accept, you confirm you are 13 or older. We have no way to check your age, so if you are under 13 and accept anyway, you are using this site against these rules and that responsibility is yours. If you are a parent or guardian and are concerned about your child's IP address data, you can delete it at any time by using the "Under 13?" button in the bottom-left corner of this page, or you can contact us at heckerz87@proton.me and we will delete it.</p>
+
+      <h4>What we collect</h4>
+      <ul>
+        <li>Your IP address (IPv4 and IPv6 if available)</li>
+        <li>Approximate location from your IP: city, region, country, and coordinates</li>
+        <li>Network details such as your ISP or organization</li>
+        <li>Your browser's user agent (browser and device type)</li>
+        <li>A random ID stored in your browser so we can delete your data on request</li>
+        <li>The full response from the IP lookup service we used</li>
+      </ul>
+
+      <h4>Why</h4>
+      <p>To show you what a website can see about you and to keep a log of visits. We do not sell your data or use it for advertising.</p>
+
+      <h4>Who else sees it</h4>
+      <p>To look up your IP and location, your browser contacts ipapi.co, ipwho.is, and ipify.org, which receive your IP address as part of that request. Logged data is stored with Supabase, our database provider.</p>
+
+      <h4>How long we keep it</h4>
+      <p>Logs are kept for up to 3 months, then deleted. You can delete yours sooner at any time (see below).</p>
+
+      <h4>Deleting your data</h4>
+      <p>Click "Under 13?" in the bottom-left corner, then "Clear my IP data." This deletes the data logged from that browser and stops further logging from it. If you used other browsers or devices, or visited before this option existed, contact us at heckerz87@proton.me and we will delete it.</p>
+
+      <h4>Changes</h4>
+      <p>We may update this policy and will change the date above when we do.</p>
+      </div>
+      <footer><button id="policy-close" type="button">Close</button></footer>
     </div>
   </div>
 
@@ -272,7 +371,62 @@
       }
     });
 
-    logIp();
+    /* ---- Read-first gate: nothing is looked up or logged until Accept ---- */
+    const ACCEPT_KEY = "ipl_policy_accepted";
+    const gate = document.getElementById("gate");
+    const policyOverlay = document.getElementById("policy-overlay");
+    const policyClose = document.getElementById("policy-close");
+    let policyReturnFocus = null;
+    let started = false;
+
+    function hasAccepted() {
+      try { return localStorage.getItem(ACCEPT_KEY) === "1"; } catch (_) { return false; }
+    }
+    function rememberAccept() {
+      try { localStorage.setItem(ACCEPT_KEY, "1"); } catch (_) {}
+    }
+    function forgetAccept() {
+      try { localStorage.removeItem(ACCEPT_KEY); } catch (_) {}
+    }
+
+    function openPolicy() {
+      policyReturnFocus = document.activeElement;
+      policyOverlay.hidden = false;
+      policyClose.focus();
+    }
+    function closePolicy() {
+      policyOverlay.hidden = true;
+      if (policyReturnFocus && policyReturnFocus.focus) policyReturnFocus.focus();
+    }
+    document.getElementById("gate-policy").addEventListener("click", openPolicy);
+    document.getElementById("policy-link").addEventListener("click", openPolicy);
+    policyClose.addEventListener("click", closePolicy);
+    policyOverlay.addEventListener("click", (e) => { if (e.target === policyOverlay) closePolicy(); });
+    document.addEventListener("keydown", (e) => { if (e.key === "Escape" && !policyOverlay.hidden) closePolicy(); });
+
+    function startSite() {
+      if (started) return;
+      started = true;
+      gate.hidden = true;
+      logIp();
+    }
+
+    document.getElementById("gate-accept").addEventListener("click", () => {
+      rememberAccept();
+      startSite();
+    });
+
+    document.getElementById("gate-decline").addEventListener("click", () => {
+      forgetAccept();
+      window.close();                                   // only works if a script opened this tab
+      setTimeout(() => location.replace("about:blank"), 150);  // otherwise leave the site
+    });
+
+    if (hasAccepted()) {
+      startSite();
+    } else {
+      document.getElementById("gate-policy").focus();
+    }
   </script>
 </body>
 </html>
