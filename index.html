@@ -1,0 +1,174 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>IP Logger</title>
+  <style>
+    body { font-family: system-ui, sans-serif; background: #111; color: #eee;
+           display: flex; justify-content: center; min-height: 100vh; margin: 0; padding: 2rem 1rem; box-sizing: border-box; }
+    .card { background: #1b1b1b; padding: 2rem; border-radius: 12px; text-align: center; width: 100%; max-width: 700px; }
+    .fact { color: #9aa; }
+    #ip { line-height: 1.6; }
+    table { width: 100%; border-collapse: collapse; margin-top: 1rem; text-align: left; font-size: .9rem; }
+    th, td { padding: .4rem .6rem; border-bottom: 1px solid #2a2a2a; vertical-align: top; word-break: break-word; }
+    th { color: #9aa; width: 35%; font-weight: 500; }
+    td { color: #eee; }
+    #status { margin-top: 1rem; color: #9aa; }
+    #error { margin-top: .5rem; color: #f99; font-size: .85rem; }
+  </style>
+</head>
+<body>
+  <div class="card">
+    <h2>IP Logger</h2>
+    <hr>
+    <p class="fact">Fun Fact: Every website can see your IP</p>
+    <div id="ip">Locating IP Address…</div>
+    <div id="error"></div>
+    <table id="info"></table>
+    <div id="status"></div>
+  </div>
+
+  <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.45.4/dist/umd/supabase.js"></script>
+  <script>
+    const SUPABASE_URL = "https://mozlgmtnlrxhfiyzdwmu.supabase.co";
+    const SUPABASE_ANON_KEY = "sb_publishable_LCJN6_YWS2OBGwHmnVL-lQ_zt0FVBUq";
+
+    const db = supabase.createClient(SUPABASE_URL, SUPABASE_ANON_KEY);
+
+    const LABELS = {
+      ip: "IP address", ipv4: "IPv4 address", ipv6: "IPv6 address",
+      type: "IP type", network: "Network (CIDR)", version: "IP version",
+      continent: "Continent", continent_code: "Continent code",
+      country: "Country", country_code: "Country code", country_code_iso3: "Country code (ISO3)",
+      country_capital: "Capital", country_tld: "Country domain", calling_code: "Calling code",
+      flag: "Flag", is_eu: "In EU", borders: "Bordering countries",
+      region: "Region", region_code: "Region code", city: "City", postal: "Postal code",
+      latitude: "Latitude", longitude: "Longitude",
+      timezone: "Timezone", timezone_abbr: "Timezone abbreviation", utc: "UTC offset",
+      currency: "Currency", currency_code: "Currency code", currency_symbol: "Currency symbol",
+      languages: "Languages", country_area: "Country area (km²)", country_population: "Country population",
+      asn: "ASN", org: "ISP / organization", isp: "ISP", domain: "Domain"
+    };
+
+    function renderInfo(data) {
+      const table = document.getElementById("info");
+      table.innerHTML = "";
+      for (const [key, value] of Object.entries(data)) {
+        if (value === null || value === undefined || value === "") continue;
+        const row = table.insertRow();
+        const th = document.createElement("th");
+        th.textContent = LABELS[key] || key;
+        const td = row.insertCell();
+        td.textContent = typeof value === "object" ? JSON.stringify(value) : String(value);
+        row.prepend(th);
+      }
+    }
+
+    async function fromIpapi() {
+      const res = await fetch("https://ipapi.co/json/");
+      if (!res.ok) throw new Error("ipapi.co returned HTTP " + res.status);
+      const d = await res.json();
+      if (d.error) throw new Error("ipapi.co: " + (d.reason || "error"));
+      return { source: "ipapi.co", data: d, raw: d };
+    }
+
+    async function fromIpwhois() {
+      const res = await fetch("https://ipwho.is/");
+      if (!res.ok) throw new Error("ipwho.is returned HTTP " + res.status);
+      const d = await res.json();
+      if (!d.success) throw new Error("ipwho.is: " + (d.message || "error"));
+      return {
+        source: "ipwho.is",
+        raw: d,
+        data: {
+          ip: d.ip, type: d.type, continent: d.continent, continent_code: d.continent_code,
+          country: d.country, country_code: d.country_code, country_capital: d.capital,
+          calling_code: d.calling_code, flag: d.flag && d.flag.emoji, is_eu: d.is_eu,
+          region: d.region, region_code: d.region_code, city: d.city, postal: d.postal,
+          latitude: d.latitude, longitude: d.longitude,
+          timezone: d.timezone && d.timezone.id, timezone_abbr: d.timezone && d.timezone.abbr,
+          utc: d.timezone && d.timezone.utc,
+          currency: d.currency && d.currency.name, currency_code: d.currency && d.currency.code,
+          currency_symbol: d.currency && d.currency.symbol,
+          asn: d.connection && ("AS" + d.connection.asn), isp: d.connection && d.connection.isp,
+          org: d.connection && d.connection.org, domain: d.connection && d.connection.domain
+        }
+      };
+    }
+
+    async function fromIpify() {
+      const res = await fetch("https://api.ipify.org?format=json");
+      const { ip } = await res.json();
+      return { source: "ipify.org (IP only)", data: { ip }, raw: { ip } };
+    }
+
+    async function getIpInfo() {
+      const errors = [];
+      for (const attempt of [fromIpapi, fromIpwhois, fromIpify]) {
+        try {
+          return await attempt();
+        } catch (err) {
+          errors.push(err.message);
+        }
+      }
+      throw new Error("All lookups failed: " + errors.join(" | "));
+    }
+
+    async function fetchFamily(host) {
+      try {
+        const res = await fetch(`https://${host}/?format=json`);
+        if (!res.ok) return null;
+        const { ip } = await res.json();
+        return ip || null;
+      } catch (_) {
+        return null;
+      }
+    }
+
+    async function getBothVersions() {
+      const [ipv4, ipv6] = await Promise.all([
+        fetchFamily("api4.ipify.org"),
+        fetchFamily("api6.ipify.org")
+      ]);
+      return { ipv4, ipv6 };
+    }
+
+    async function logIp() {
+      const ipEl = document.getElementById("ip");
+      const errEl = document.getElementById("error");
+      const statusEl = document.getElementById("status");
+      try {
+        const [{ source, data, raw }, versions] = await Promise.all([getIpInfo(), getBothVersions()]);
+
+        const ipv4 = versions.ipv4 || "Not available on your network";
+        const ipv6 = versions.ipv6 || "Not available on your network";
+        ipEl.innerHTML = "IPv4: " + ipv4 + "<br>IPv6: " + ipv6;
+
+        renderInfo({ ...data, ipv4: versions.ipv4, ipv6: versions.ipv6 });
+
+        const { error } = await db.from("ip_logs").insert({
+          ip_address: data.ip,
+          user_agent: navigator.userAgent,
+          source: source,
+          ipv4: versions.ipv4 || null,
+          ipv6: versions.ipv6 || null,
+          city: data.city || null,
+          region: data.region || null,
+          country: data.country || data.country_name || null,
+          latitude: data.latitude ?? null,
+          longitude: data.longitude ?? null,
+          details: { ...raw, ipv4: versions.ipv4, ipv6: versions.ipv6 }
+        });
+
+        statusEl.textContent = error ? "Logging error: " + error.message : "Found & Logged IP";
+      } catch (err) {
+        ipEl.textContent = "Something went wrong";
+        errEl.textContent = String(err.message || err);
+      }
+    }
+
+    logIp();
+  </script>
+</body>
+</html>
